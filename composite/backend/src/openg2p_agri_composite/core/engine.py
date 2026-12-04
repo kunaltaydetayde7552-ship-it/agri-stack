@@ -644,7 +644,8 @@ class CompositeEngine:
             rendered = render_query(compiled.templates[src.id], context)
         except TemplateRenderError as e:
             return SourceResult(dci.ERROR, detail=f"query template: {e}")
-        expression = ((rendered.get("query") or {}).get("value") or {}).get("expression") or {}
+        value = (rendered.get("query") or {}).get("value")
+        expression = value.get("expression") if isinstance(value, dict) else None
         named = expression.get("query") if isinstance(expression, dict) else None
         if isinstance(named, dict) and "subject_id" in named and named["subject_id"] in (None, ""):
             # e.g. the farmer record carries no FARMER_ID to query the crop registry by:

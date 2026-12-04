@@ -502,3 +502,27 @@ async def test_a_full_page_is_flagged(h, use_cases_dir):
     assert status == 200
     assert "first 100 records only" in body["message"]["sources"]["crop_seasons"]["detail"]
     assert "detail" not in body["message"]["sources"]["farmer"]  # a one-record lookup is never flagged
+
+
+async def test_idtype_value_query_reaches_the_registry(h, use_cases_dir):
+    path = use_cases_dir / "loan-profile.yaml"
+    raw = yaml.safe_load(path.read_text())
+    farmer = next(src for src in raw["sources"] if src["id"] == "farmer")
+    farmer["dci"]["query_template"] = (
+        '{"query_type": "idtype-value",\n'
+        ' "query": {"type": "UIN", "value": {{ subject.value | tojson }} },\n'
+        ' "pagination": {"page_size": 20, "page_number": 1} }\n'
+    )
+    path.write_text(yaml.safe_dump(raw, sort_keys=False))
+    h.registry.load()
+    assert not h.registry.errors(), h.registry.errors()
+    h.registries.handlers[(FR_URL, None)] = lambda body: httpx.Response(200, json=dci_response(body, [FARMER_RECORD]))
+    status, body = await h.query(h.envelope())
+    assert status == 200, body
+    assert body["message"]["sources"]["farmer"]["status"] == "ok"
+    calls = h.registries.calls_to(FR_URL)
+    assert len(calls) == 1
+    crit = calls[0]["message"]["search_request"][0]["search_criteria"]
+    assert crit["query_type"] == "idtype-value"
+    assert crit["query"]["type"] == "UIN"
+    assert crit["query"]["value"] == FAN
